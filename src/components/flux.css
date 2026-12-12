@@ -1,0 +1,13 @@
+.mf-flux {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 0 12px #23daff42);
+  transform-origin: right center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mf-flux { animation: mf-reveal 850ms cubic-bezier(.17,.72,.33,1) both; }
+  @keyframes mf-reveal {
+    from { opacity: 0; transform: translateY(12px) scaleX(.96); }
+    to { transform: none; }
+  }
+}

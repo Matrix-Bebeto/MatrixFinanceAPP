@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { User as AuthUser } from "@supabase/supabase-js"
 import {
   Bell,
@@ -10,7 +10,6 @@ import {
   Moon,
   ReceiptText,
   Settings,
-  Sparkles,
   Sun,
   User,
   X,
@@ -22,6 +21,7 @@ import type { Profile } from "@/src/types/database"
 import "../pages/visual-v2.css"
 import "../app-v2.css"
 import "../finance-refresh.css"
+import "../workspace.css"
 
 const navigation = [
   { icon: LayoutDashboard, label: "Visão geral", path: "/" },
@@ -38,6 +38,9 @@ const accountNavigation = [
 
 export function Layout() {
   const location = useLocation()
+  const scrollArea = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLButtonElement>(null)
+  const closeMenu = useRef<HTMLButtonElement>(null)
   const [isDark, setIsDark] = useState(true)
   const [user, setUser] = useState<AuthUser | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -66,7 +69,25 @@ export function Layout() {
 
   useEffect(() => {
     setIsSidebarOpen(false)
+    scrollArea.current?.scrollTo(0, 0)
   }, [location.pathname])
+
+  useEffect(() => {
+    if (!isSidebarOpen) return
+    closeMenu.current?.focus()
+    const dismiss = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsSidebarOpen(false)
+    }
+    const desktop = window.matchMedia("(min-width: 821px)")
+    const close = () => setIsSidebarOpen(false)
+    desktop.addEventListener("change", close)
+    document.addEventListener("keydown", dismiss)
+    return () => {
+      document.removeEventListener("keydown", dismiss)
+      desktop.removeEventListener("change", close)
+      menu.current?.focus()
+    }
+  }, [isSidebarOpen])
 
   const currentPage = [...navigation, ...accountNavigation].find(({ path }) => path === location.pathname)?.label ?? "Matrix Finance"
   const displayName = profile?.nome || user?.email?.split("@")[0] || "Usuário"
@@ -102,13 +123,11 @@ export function Layout() {
 
       {isSidebarOpen && <button className="mf-v2__overlay" aria-label="Fechar menu" onClick={() => setIsSidebarOpen(false)} />}
 
-      <aside className={`mf-v2__sidebar ${isSidebarOpen ? "is-open" : ""}`}>
+      <aside id="finance-navigation" className={`mf-v2__sidebar ${isSidebarOpen ? "is-open" : ""}`}>
         <div className="mf-v2__brand">
           <BrandLogo className="mf-v2__brand-logo" />
-          <button className="mf-v2__mobile-close" aria-label="Fechar menu" onClick={() => setIsSidebarOpen(false)}><X aria-hidden="true" /></button>
+          <button ref={closeMenu} className="mf-v2__mobile-close" aria-label="Fechar menu" onClick={() => setIsSidebarOpen(false)}><X aria-hidden="true" /></button>
         </div>
-
-        <div className="mf-v2__preview-tag"><WalletIcon /><span>Seu espaço financeiro</span></div>
 
         <nav className="mf-v2__nav" aria-label="Navegação principal">
           <p>GESTÃO</p>
@@ -117,21 +136,15 @@ export function Layout() {
           {renderNavigation(accountNavigation)}
         </nav>
 
-        <div className="mf-v2__sidebar-card">
-          <div className="mf-v2__sidebar-card-icon"><Sparkles aria-hidden="true" /></div>
-          <strong>Seu dinheiro, mais claro.</strong>
-          <p>Decisões financeiras com informação real, segurança e tranquilidade.</p>
-        </div>
-
         <button className="mf-app-v2__logout" onClick={() => void handleLogout()}>
           <LogOut aria-hidden="true" /> Sair da conta
         </button>
       </aside>
 
-      <main className="mf-v2__main mf-app-v2__main">
+      <main inert={isSidebarOpen} className="mf-v2__main mf-app-v2__main">
         <header className="mf-v2__topbar">
           <div className="mf-v2__topbar-title">
-            <button className="mf-v2__menu-button" aria-label="Abrir menu" onClick={() => setIsSidebarOpen(true)}><Menu aria-hidden="true" /></button>
+            <button ref={menu} aria-controls="finance-navigation" aria-expanded={isSidebarOpen} className="mf-v2__menu-button" aria-label="Abrir menu" onClick={() => setIsSidebarOpen(true)}><Menu aria-hidden="true" /></button>
             <div><span>Matrix Finance</span><strong>{currentPage}</strong></div>
           </div>
 
@@ -147,12 +160,10 @@ export function Layout() {
           </div>
         </header>
 
-        <div className="mf-app-v2__scroll">
+        <div className="mf-app-v2__scroll" ref={scrollArea}>
           <div className="mf-v2__content mf-app-v2__content"><Outlet /></div>
         </div>
       </main>
     </div>
   )
 }
-
-function WalletIcon() { return <ChartPie aria-hidden="true" /> }

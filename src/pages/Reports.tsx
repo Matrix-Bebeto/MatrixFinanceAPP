@@ -7,6 +7,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { format, parseISO, startOfMonth, endOfMonth, subMonths } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { todayInAppTimeZone } from "@/src/lib/date"
+import { collectPages } from "@/src/lib/pagination"
 import type { TransactionWithCategory } from "@/src/types/database"
 
 export function Reports() {
@@ -14,7 +15,7 @@ export function Reports() {
   const [data, setData] = useState<TransactionWithCategory[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  
+
   const [period, setPeriod] = useState("este_mes")
   const [customStartDate, setCustomStartDate] = useState("2025-01-01")
   const [customEndDate, setCustomEndDate] = useState(todayInAppTimeZone())
@@ -24,10 +25,12 @@ export function Reports() {
   const [searchTerm, setSearchTerm] = useState("")
 
   useEffect(() => {
-    fetchData()
+    const request = new AbortController()
+    void fetchData(request.signal)
+    return () => request.abort()
   }, [period, customStartDate, customEndDate])
 
-  async function fetchData() {
+  async function fetchData(signal: AbortSignal) {
     setLoading(true)
     setError(null)
     try {
@@ -52,33 +55,27 @@ export function Reports() {
         endDate = customEndDate
       }
 
-      const { data: txs, error: err } = await supabase
-        .from('transacoes')
-        .select('*, categorias(nome)')
-        .gte('transaction_date', startDate)
-        .lte('transaction_date', endDate)
-        .order('created_at', { ascending: false })
-        
-      if (err) {
-        throw new Error(`Erro do Supabase: ${err.message}`)
-      }
-      
-      const transactions = txs || []
+      const transactions = await collectPages<TransactionWithCategory>((from, to) => supabase
+        .from("transacoes")
+        .select("*, categorias(nome)")
+        .gte("transaction_date", startDate)
+        .lte("transaction_date", endDate)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+        .abortSignal(signal))
+      if (signal.aborted) return
+
       setData(transactions)
-
-      // Extrair categorias únicas
-      const cats = new Set<string>()
-      transactions.forEach(tx => {
-        const catName = tx.categorias?.nome || 'Outros'
-        cats.add(catName)
-      })
+      const cats = new Set(transactions.map(tx => tx.categorias?.nome || "Outros"))
       setAvailableCategories(Array.from(cats).sort())
-
-    } catch (e: any) {
-      console.error("Exceção capturada:", e)
-      setError(e.message || "Ocorreu um erro desconhecido ao buscar os relatórios.")
+    } catch {
+      if (signal.aborted) return
+      setData([])
+      setAvailableCategories([])
+      setError("Não foi possível carregar todos os lançamentos deste período. Tente novamente.")
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }
 
@@ -125,8 +122,8 @@ export function Reports() {
   const saldo = receitas - despesas
 
   const pieData = [
-    { name: "Receitas", value: receitas, color: "#00ff88" },
-    { name: "Despesas", value: despesas, color: "#ff3366" },
+    { name: "Receitas", value: receitas, color: "var(--v2-mint)" },
+    { name: "Despesas", value: despesas, color: "var(--v2-violet)" },
   ].filter(d => d.value > 0)
 
   const barData = Object.entries(categoryStats).map(([name, stats]) => ({
@@ -220,11 +217,11 @@ export function Reports() {
   const generatePDF = async () => {
     const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")])
     const doc = new jsPDF()
-    
+
     // Title
     doc.setFontSize(20)
     doc.text("Relatório Financeiro - Matrix Finance", 14, 22)
-    
+
     // Subtitle
     doc.setFontSize(12)
     doc.text(`Período: ${getPeriodLabel()}`, 14, 30)
@@ -233,7 +230,7 @@ export function Reports() {
     // Summary
     doc.setFontSize(14)
     doc.text("Resumo de Gastos", 14, 46)
-    
+
     doc.setFontSize(11)
     doc.text(`Total de Receitas: ${formatCurrency(receitas)}`, 14, 54)
     doc.text(`Total de Despesas: ${formatCurrency(despesas)}`, 14, 60)
@@ -275,14 +272,15 @@ export function Reports() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mf-reports space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Relatórios Financeiros</h1>
-          <p className="text-sm text-muted-foreground mt-1">Análises detalhadas e totais consolidados das suas transações</p>
+          <p className="text-sm text-muted-foreground mt-1">Consulte o saldo e os gastos por categoria em cada período.</p>
         </div>
-        <Button 
+        <Button
           onClick={generatePDF}
+          disabled={loading || !!error || filteredData.length === 0}
           className="bg-[#00ff88] hover:bg-[#00ff88]/90 text-black font-semibold rounded-xl shadow-[0_0_15px_rgba(0,255,136,0.3)]"
         >
           <Download className="w-4 h-4 mr-2" />
@@ -290,29 +288,12 @@ export function Reports() {
         </Button>
       </div>
 
-      {/* Tabs Switcher */}
-      <div className="flex items-center gap-2 p-1.5 bg-card/60 backdrop-blur-md border border-border rounded-2xl w-fit">
-        <button
-          onClick={() => setActiveTab("visao_geral")}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-            activeTab === "visao_geral"
-              ? "bg-[#00ff88] text-black shadow-[0_0_15px_rgba(0,255,136,0.25)]"
-              : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
-          }`}
-        >
-          <PieChartIcon className="w-4 h-4" />
-          Visão Geral
+      <div className="mf-segments" role="group" aria-label="Visualização do relatório">
+        <button aria-pressed={activeTab === "visao_geral"} onClick={() => setActiveTab("visao_geral")}>
+          <PieChartIcon aria-hidden="true" />Visão geral
         </button>
-        <button
-          onClick={() => setActiveTab("gastos_totais")}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-            activeTab === "gastos_totais"
-              ? "bg-[#00ff88] text-black shadow-[0_0_15px_rgba(0,255,136,0.25)]"
-              : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
-          }`}
-        >
-          <Calculator className="w-4 h-4" />
-          Gastos Totais por Categoria
+        <button aria-pressed={activeTab === "gastos_totais"} onClick={() => setActiveTab("gastos_totais")}>
+          <Calculator aria-hidden="true" />Por categoria
         </button>
       </div>
 
@@ -320,14 +301,14 @@ export function Reports() {
         <CardHeader className="pb-3 border-b border-border">
           <CardTitle className="text-lg flex items-center gap-2 text-foreground">
             <Filter className="w-5 h-5 text-[#00ff88]" />
-            Filtros de Período e Seleção
+            Filtros
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Período de Análise</label>
-              <select 
+              <label htmlFor="report-0" className="text-sm font-medium text-foreground">Período de Análise</label>
+              <select id="report-0"
                 value={period}
                 onChange={(e) => setPeriod(e.target.value)}
                 className="w-full h-10 px-3 py-2 bg-foreground/5 border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#00ff88]"
@@ -342,8 +323,8 @@ export function Reports() {
 
             {activeTab === "visao_geral" && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Tipo de Transação</label>
-                <select 
+                <label htmlFor="report-1" className="text-sm font-medium text-foreground">Tipo de Transação</label>
+                <select id="report-1"
                   value={type}
                   onChange={(e) => setType(e.target.value)}
                   className="w-full h-10 px-3 py-2 bg-foreground/5 border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#00ff88]"
@@ -356,8 +337,8 @@ export function Reports() {
             )}
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Categoria</label>
-              <select 
+              <label htmlFor="report-2" className="text-sm font-medium text-foreground">Categoria</label>
+              <select id="report-2"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full h-10 px-3 py-2 bg-foreground/5 border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#00ff88]"
@@ -370,10 +351,10 @@ export function Reports() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Buscar Lançamento</label>
+              <label htmlFor="report-3" className="text-sm font-medium text-foreground">Buscar Lançamento</label>
               <div className="relative">
                 <Search className="w-4 h-4 absolute left-3 top-3 text-muted-foreground" />
-                <input
+                <input id="report-3"
                   type="text"
                   placeholder="Filtrar por nome..."
                   value={searchTerm}
@@ -387,8 +368,8 @@ export function Reports() {
           {period === "personalizado" && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 pt-4 border-t border-border animate-in fade-in duration-200">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Data Inicial</label>
-                <input 
+                <label htmlFor="report-4" className="text-sm font-medium text-foreground">Data Inicial</label>
+                <input id="report-4"
                   type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
@@ -396,8 +377,8 @@ export function Reports() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Data Final</label>
-                <input 
+                <label htmlFor="report-5" className="text-sm font-medium text-foreground">Data Final</label>
+                <input id="report-5"
                   type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
@@ -428,7 +409,7 @@ export function Reports() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div className="mf-report-stats grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <div className="p-4 rounded-xl border border-border bg-foreground/5">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-foreground">Total de Receitas</span>
@@ -436,7 +417,7 @@ export function Reports() {
                   </div>
                   <div className="text-2xl font-bold text-[#00ff88]">{formatCurrency(receitas)}</div>
                 </div>
-                
+
                 <div className="p-4 rounded-xl border border-border bg-foreground/5">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-foreground">Total de Despesas</span>
@@ -444,7 +425,7 @@ export function Reports() {
                   </div>
                   <div className="text-2xl font-bold text-[#ff3366]">{formatCurrency(despesas)}</div>
                 </div>
-                
+
                 <div className="p-4 rounded-xl border border-border bg-foreground/5">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-foreground">Saldo Liquidado</span>
@@ -480,18 +461,22 @@ export function Reports() {
                           data={pieData}
                           cx="50%"
                           cy="50%"
-                          innerRadius={60}
-                          outerRadius={100}
+                          innerRadius="54%"
+                          outerRadius="78%"
+                          isAnimationActive={false}
                           dataKey="value"
                           stroke="none"
-                          label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
                           labelLine={false}
                         >
                           {pieData.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={entry.color} />
                           ))}
                         </Pie>
-                        <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', backgroundColor: 'rgba(18,20,24,0.9)', color: '#fff' }} />
+                        <Legend iconType="circle" iconSize={9} formatter={(name) => {
+                          const pct = (pieData.find((entry) => entry.name === name)?.value ?? 0) / (receitas + despesas)
+                          return Number.isFinite(pct) ? name + " · " + Math.round(pct * 100) + "%" : name
+                        }} />
+                        <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} contentStyle={{ borderRadius: 12, border: "1px solid var(--v2-border)", backgroundColor: "var(--v2-card)", color: "var(--v2-text)" }} itemStyle={{ color: "var(--v2-text)" }} />
                       </PieChart>
                     </ResponsiveContainer>
                   ) : (
@@ -509,21 +494,23 @@ export function Reports() {
                 <div className="h-[300px] w-full">
                   {barData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={barData} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.1)" />
-                        <XAxis 
-                          dataKey="name" 
-                          axisLine={false} 
-                          tickLine={false} 
-                          tick={{ fontSize: 11, fill: '#8E9299' }} 
-                          angle={-45}
+                      <BarChart data={barData} margin={{ top: 15, right: 10, left: 0, bottom: 12 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--v2-grid)" />
+                        <XAxis
+                          dataKey="name"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fontSize: 11, fill: "var(--v2-muted)" }}
+                          height={76}
+                          tickFormatter={(name) => name.length > 12 ? name.slice(0, 11) + "…" : name}
+                          angle={-40}
                           textAnchor="end"
                         />
-                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8E9299' }} tickFormatter={(val) => `R$ ${val}`} />
-                        <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} formatter={(value) => formatCurrency(Number(value ?? 0))} contentStyle={{ borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', backgroundColor: 'rgba(18,20,24,0.9)', color: '#fff' }} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "var(--v2-muted)" }} tickFormatter={(val) => new Intl.NumberFormat("pt-BR", { notation: "compact" }).format(val)} />
+                        <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} formatter={(value) => formatCurrency(Number(value ?? 0))} contentStyle={{ borderRadius: 12, border: "1px solid var(--v2-border)", backgroundColor: "var(--v2-card)", color: "var(--v2-text)" }} itemStyle={{ color: "var(--v2-text)" }} />
                         <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                        <Bar dataKey="Receitas" fill="#00ff88" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                        <Bar dataKey="Despesas" fill="#ff3366" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                        <Bar dataKey="Receitas" isAnimationActive={false} fill="var(--v2-mint)" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                        <Bar dataKey="Despesas" isAnimationActive={false} fill="var(--v2-violet)" radius={[4, 4, 0, 0]} maxBarSize={40} />
                       </BarChart>
                     </ResponsiveContainer>
                   ) : (
@@ -652,9 +639,9 @@ export function Reports() {
                 </CardDescription>
               </div>
               {category !== "todas" && (
-                <Button 
-                  variant="outline" 
-                  size="sm" 
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => setCategory("todas")}
                   className="rounded-xl border-border text-xs text-muted-foreground hover:text-foreground"
                 >
@@ -665,12 +652,12 @@ export function Reports() {
             <CardContent className="pt-6 space-y-4">
               {sortedCategoriesExpense.length > 0 ? (
                 sortedCategoriesExpense.map((item) => (
-                  <div 
-                    key={item.name} 
+                  <div
+                    key={item.name}
                     onClick={() => setCategory(item.name)}
                     className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                      category === item.name 
-                        ? "border-[#00ff88] bg-[#00ff88]/5 shadow-[0_0_15px_rgba(0,255,136,0.1)]" 
+                      category === item.name
+                        ? "border-[#00ff88] bg-[#00ff88]/5 shadow-[0_0_15px_rgba(0,255,136,0.1)]"
                         : "border-border hover:bg-foreground/5 hover:border-foreground/20"
                     }`}
                   >
@@ -691,7 +678,7 @@ export function Reports() {
                     </div>
                     {/* Barra de Progresso do Gasto */}
                     <div className="w-full bg-foreground/10 h-2 rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className="bg-[#ff3366] h-full rounded-full transition-all duration-500"
                         style={{ width: `${Math.min(100, item.percentage)}%` }}
                       ></div>

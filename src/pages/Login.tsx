@@ -9,14 +9,14 @@ import {
   Mail,
   Moon,
   ShieldCheck,
-  Sparkles,
   Sun,
-  TrendingUp,
 } from "lucide-react"
 import { BrandLogo } from "@/src/components/BrandLogo"
 import { supabase } from "@/src/lib/supabase"
 import { APP_PATHS, getAuthRedirectUrls } from "@/src/lib/navigation"
+import { Flux } from "../components/Flux"
 import "./login-v2.css"
+import "./access.css"
 
 type Mode = "login" | "signup" | "forgot"
 
@@ -86,8 +86,8 @@ export function Login() {
     document.documentElement.classList.toggle("dark", nextDark)
   }
 
-  const heading = mode === "signup" ? "Comece sua jornada" : mode === "forgot" ? "Recupere seu acesso" : "Bem-vindo de volta"
-  const description = mode === "signup" ? "Crie sua conta e organize sua vida financeira." : mode === "forgot" ? "Informe seu e-mail para receber as instruções." : "Entre para acompanhar suas finanças com clareza."
+  const heading = mode === "signup" ? "Crie sua conta" : mode === "forgot" ? "Recupere seu acesso" : "Bem-vindo de volta"
+  const description = mode === "signup" ? "Crie sua conta e organize sua vida financeira." : mode === "forgot" ? "Informe seu e-mail para receber as instruções." : "Entre com seu e-mail e senha."
 
   return (
     <main className={`mf-login-v2 ${dark ? "is-dark" : ""}`}>
@@ -104,28 +104,17 @@ export function Login() {
         </Link>
 
         <div className="mf-login-v2__story-copy">
-          <span className="mf-login-v2__eyebrow"><Sparkles aria-hidden="true" /> Inteligência para suas finanças</span>
-          <h1>Seu dinheiro.<br /><em>Mais claro.</em></h1>
-          <p>Transforme movimentações em decisões tranquilas com uma visão completa da sua vida financeira.</p>
-
-          <div className="mf-login-v2__benefits">
-            <span><CheckCircle2 aria-hidden="true" /> Visão financeira em tempo real</span>
-            <span><CheckCircle2 aria-hidden="true" /> Dados protegidos e organizados</span>
-          </div>
+          <span className="mf-login-v2__eyebrow">Matrix Finance</span>
+          <h1>Seu dinheiro,<br /><em>em foco.</em></h1>
+          <p>Veja o que entrou, o que saiu e quanto sobrou. Compare os meses e descubra onde você mais gasta.</p>
         </div>
-
-        <div className="mf-login-v2__insight" aria-hidden="true">
-          <div><span><TrendingUp /></span><p>Resumo financeiro<small>Uma visão clara para decidir melhor</small></p></div>
-          <strong>Controle e tranquilidade</strong>
-          <div className="mf-login-v2__insight-chart"><i /><i /><i /><i /><i /><i /></div>
-        </div>
-
-        <p className="mf-login-v2__security"><ShieldCheck aria-hidden="true" /> Ambiente protegido pelo Supabase</p>
+        <Flux />
       </section>
 
       <section className="mf-login-v2__access">
         <div className="mf-login-v2__mobile-brand">
           <BrandLogo className="mf-login-v2__brand-image" />
+          <Flux />
         </div>
 
         <div className="mf-login-v2__form-wrap">
@@ -167,7 +156,7 @@ export function Login() {
             {mode === "login" ? <p>Ainda não tem uma conta? <button onClick={() => changeMode("signup")}>Criar conta grátis</button></p> : <button onClick={() => changeMode("login")}>Voltar para o login</button>}
           </div>
 
-          <p className="mf-login-v2__privacy"><ShieldCheck aria-hidden="true" /> Suas informações são protegidas e nunca compartilhadas.</p>
+          <p className="mf-login-v2__privacy"><ShieldCheck aria-hidden="true" /> Autenticação via Supabase</p>
         </div>
       </section>
     </main>

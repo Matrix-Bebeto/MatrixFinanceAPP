@@ -1,36 +1,36 @@
-import { useEffect, useMemo, useState, type ComponentType, type CSSProperties } from "react"
+import { useEffect, useMemo, useState, type CSSProperties } from "react"
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Bell,
+  ChartColumn,
+  ChartSpline,
   CalendarDays,
   ChevronRight,
   CircleCheck,
   CircleAlert,
   RefreshCw,
-  ReceiptText,
-  TrendingDown,
-  TrendingUp,
-  WalletCards,
 } from "lucide-react"
 import { Link } from "react-router-dom"
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { Area, Bar, ComposedChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { supabase } from "@/src/lib/supabase"
 import { formatDateBR } from "@/src/lib/date"
 import { formatCurrency } from "@/src/lib/money"
 import { summarizeTransactions, matchesPeriod as matchesDashboardPeriod } from "@/src/lib/dashboard"
 import { collectPages } from "@/src/lib/pagination"
 import type { Reminder, TransactionWithCategory } from "@/src/types/database"
+import { Flux } from "../components/Flux"
 import "../dashboard-v2.css"
+import "./overview.css"
 
 type PeriodType = "all" | "until_today" | "current_month" | "last_month" | "custom"
-type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>
 type CategoryTotal = { name: string; value: number; percentage: number; color: string }
 
 const categoryColors = ["#42d8a6", "#9588f4", "#ff8979", "#f4b858", "#45b9d6"]
 
 export function Dashboard() {
   const today = useMemo(() => new Date(), [])
+  const [chartMode, setChartMode] = useState<"area" | "bar" | null>(null)
   const [periodFilter, setPeriodFilter] = useState<PeriodType>("all")
   const [month, setMonth] = useState(String(today.getMonth() + 1))
   const [year, setYear] = useState(String(today.getFullYear()))
@@ -83,8 +83,9 @@ export function Dashboard() {
     [reminders, periodFilter, month, year, today],
   )
 
+  const financial = useMemo(() => summarizeTransactions(filteredTransactions), [filteredTransactions])
   const stats = useMemo(() => {
-    const summary = summarizeTransactions(filteredTransactions)
+    const summary = financial
     const { income, expenses } = summary
     const categories: CategoryTotal[] = summary.categories.slice(0, 5).map((category, index) => ({ ...category, percentage: Math.round(category.percentage), color: categoryColors[index] }))
 
@@ -96,10 +97,10 @@ export function Dashboard() {
       activeReminders: filteredReminders.filter((reminder) => !["concluido", "completed"].includes(reminder.status)).length,
       categories,
     }
-  }, [filteredTransactions, filteredReminders])
+  }, [financial, filteredTransactions, filteredReminders])
 
   const periodLabel = getPeriodLabel(periodFilter, month, year)
-  const financial = useMemo(() => summarizeTransactions(filteredTransactions), [filteredTransactions])
+  const bars = chartMode ? chartMode === "bar" : financial.timeline.length === 1
   const commitment = financial.commitment
   const recentTransactions = filteredTransactions.slice(0, 5)
 
@@ -111,8 +112,7 @@ export function Dashboard() {
       <section className="mf-v2__hero-row">
         <div>
           <span className="mf-v2__eyebrow">{formatLongDate(today)}</span>
-          <h1>Clareza para o próximo passo.</h1>
-          <p>Receitas, despesas e prioridades. Tudo no mesmo lugar.</p>
+          <h1>Resumo financeiro</h1>
         </div>
 
         <div className="mf-app-v2__filters">
@@ -131,29 +131,56 @@ export function Dashboard() {
         </div>
       </section>
 
-      <section className="mf-v2__metrics" aria-label="Resumo financeiro">
-        <MetricCard label="Saldo do período" value={formatCurrency(financial.balance)} detail="Receitas menos despesas" icon={WalletCards} tone="primary" trend={financial.balance >= 0 ? "positive" : "negative"} />
-        <MetricCard label="Receitas" value={formatCurrency(stats.income)} detail={periodLabel} icon={ArrowDownLeft} tone="mint" trend="positive" />
-        <MetricCard label="Despesas" value={formatCurrency(stats.expenses)} detail={periodLabel} icon={ArrowUpRight} tone="coral" trend="negative" />
-        <MetricCard label="Lembretes ativos" value={String(stats.activeReminders)} detail="Pendências financeiras" icon={Bell} tone="violet" trend="neutral" />
+      <section className="mf-balance" aria-label="Resumo financeiro">
+        <Flux />
+        <div className="mf-balance__total">
+          <h2>Saldo do período</h2>
+          <strong>{formatCurrency(financial.balance)}</strong>
+          <span>{stats.transactionCount} {stats.transactionCount === 1 ? "lançamento" : "lançamentos"} no período</span>
+        </div>
+        <dl className="mf-balance__breakdown">
+          <div>
+            <dt><ArrowDownLeft aria-hidden="true" />Receitas</dt>
+            <dd>{formatCurrency(financial.income)}</dd>
+          </div>
+          <div>
+            <dt><ArrowUpRight aria-hidden="true" />Despesas</dt>
+            <dd>{formatCurrency(financial.expenses)}</dd>
+          </div>
+          <div>
+            <dt><Bell aria-hidden="true" />Lembretes ativos</dt>
+            <dd><Link to="/reminders" aria-label={"Abrir lembretes: " + stats.activeReminders + " ativos no período"}>{stats.activeReminders}<ChevronRight aria-hidden="true" /></Link></dd>
+          </div>
+        </dl>
       </section>
 
       <section className="mf-v2__dashboard-grid">
         <article className="mf-v2__panel">
-          <PanelHeader title="O movimento do seu dinheiro" subtitle={`Receitas e despesas por mês · ${periodLabel}`} action="Ver relatório" to="/reports" />
-          <div className="mf-flow-legend"><span><i />Receitas</span><span><i />Despesas</span></div>
+          <PanelHeader title="Fluxo de caixa" subtitle={`Receitas e despesas por mês · ${periodLabel}`} action="Ver relatório" to="/reports" />
+          {financial.timeline.length > 0 && <div className="mf-flow-legend">
+            <span><i />Receitas</span><span><i />Despesas</span>
+            <div role="group" aria-label="Visualização do fluxo">
+              <button aria-label="Gráfico de linhas" aria-pressed={!bars} onClick={() => setChartMode("area")}><ChartSpline aria-hidden="true" /></button>
+              <button aria-label="Gráfico de colunas" aria-pressed={bars} onClick={() => setChartMode("bar")}><ChartColumn aria-hidden="true" /></button>
+            </div>
+          </div>}
           {financial.timeline.length ? (
             <div className="mf-v2__chart">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={financial.timeline} margin={{ top: 22, right: 14, left: 0, bottom: 0 }}>
+                <ComposedChart data={financial.timeline} margin={{ top: 22, right: 14, left: 0, bottom: 0 }}>
                   <defs><linearGradient id="mf-income" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--v2-mint)" stopOpacity={0.24} /><stop offset="100%" stopColor="var(--v2-mint)" stopOpacity={0} /></linearGradient><linearGradient id="mf-expenses" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--v2-violet)" stopOpacity={0.14} /><stop offset="100%" stopColor="var(--v2-violet)" stopOpacity={0} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="var(--v2-grid)" strokeDasharray="3 5" />
                   <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={28} tickMargin={12} tick={{ fill: "var(--v2-muted)", fontSize: 12 }} />
                   <YAxis width={62} axisLine={false} tickLine={false} tick={{ fill: "var(--v2-muted)", fontSize: 12 }} tickFormatter={(value) => new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(Number(value))} />
                   <Tooltip cursor={{ fill: "var(--v2-card-soft)" }} formatter={(value) => formatCurrency(Number(value ?? 0))} contentStyle={{ background: "var(--v2-card)", border: "1px solid var(--v2-border)", borderRadius: 12, color: "var(--v2-text)", fontSize: 11 }} />
+                  {bars ? <>
+                    <Bar dataKey="income" name="Receitas" fill="var(--v2-mint)" maxBarSize={46} radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                    <Bar dataKey="expenses" name="Despesas" fill="var(--v2-violet)" maxBarSize={46} radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                  </> : <>
                   <Area name="Receitas" type="linear" dataKey="income" stroke="var(--v2-mint)" strokeWidth={2.5} fill="url(#mf-income)" isAnimationActive={false} dot={financial.timeline.length === 1} />
                   <Area name="Despesas" type="linear" dataKey="expenses" stroke="var(--v2-violet)" strokeWidth={2.5} strokeDasharray="5 4" fill="url(#mf-expenses)" isAnimationActive={false} dot={financial.timeline.length === 1} />
-                </AreaChart>
+                  </>}
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           ) : <EmptyState message="Nenhuma movimentação neste período." />}
@@ -161,7 +188,7 @@ export function Dashboard() {
         </article>
 
         <article className={`mf-v2__panel mf-v2__budget-panel ${financial.balance < 0 ? "mf-budget-warning" : ""}`}>
-          <PanelHeader title="Como está o orçamento?" subtitle="Despesas em relação às receitas" />
+          <PanelHeader title="Orçamento" subtitle="Despesas em relação às receitas" />
           <div className="mf-v2__budget-ring" style={{ "--progress": `${Math.min(commitment ?? 0, 100)}%` } as CSSProperties}>
             <div><strong>{commitment === null ? "—" : `${commitment}%`}</strong><span>{commitment === null ? "sem referência" : "das receitas"}</span></div>
           </div>
@@ -177,7 +204,7 @@ export function Dashboard() {
         </article>
 
         <article className="mf-v2__panel">
-          <PanelHeader title="Para onde vai seu dinheiro" subtitle="As 5 maiores categorias de despesas" action="Organizar" to="/categories" />
+          <PanelHeader title="Despesas por categoria" subtitle="Até 5 categorias com maior gasto" action="Organizar" to="/categories" />
           {stats.categories.length ? <div className="mf-v2__categories">{stats.categories.map((category) => <CategoryRow key={category.name} category={category} />)}</div> : <EmptyState message="As categorias aparecerão aqui após os primeiros lançamentos." />}
         </article>
       </section>
@@ -185,11 +212,6 @@ export function Dashboard() {
       <footer className="mf-v2__footer"><span><i className="mf-status-dot" />Dados carregados · {updatedAt?.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span><span>{periodLabel} · Valores em reais</span></footer>
     </div>
   )
-}
-
-function MetricCard({ label, value, detail, icon: Icon, tone, trend }: { label: string; value: string; detail: string; icon: Icon; tone: "primary" | "mint" | "coral" | "violet"; trend: "positive" | "negative" | "neutral" }) {
-  const TrendIcon = trend === "positive" ? TrendingUp : trend === "negative" ? TrendingDown : ReceiptText
-  return <article className={`mf-v2__metric mf-v2__metric--${tone}`}><div className="mf-v2__metric-top"><span>{label}</span><div><Icon aria-hidden="true" /></div></div><strong>{value}</strong><p className={trend}><TrendIcon aria-hidden="true" />{detail}</p></article>
 }
 
 function PanelHeader({ title, subtitle, action, to }: { title: string; subtitle: string; action?: string; to?: string }) {

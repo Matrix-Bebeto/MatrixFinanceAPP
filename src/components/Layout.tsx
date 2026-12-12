@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react"
 import { Link, Outlet, useLocation } from "react-router-dom"
-import { BrandLogo } from "@/src/components/BrandLogo"
+import { FinanceMark } from "@/src/components/FinanceMark"
 import { supabase } from "@/src/lib/supabase"
 import type { Profile } from "@/src/types/database"
 import "../pages/visual-v2.css"
@@ -125,7 +125,7 @@ export function Layout() {
 
       <aside id="finance-navigation" className={`mf-v2__sidebar ${isSidebarOpen ? "is-open" : ""}`}>
         <div className="mf-v2__brand">
-          <BrandLogo className="mf-v2__brand-logo" />
+          <FinanceMark />
           <button ref={closeMenu} className="mf-v2__mobile-close" aria-label="Fechar menu" onClick={() => setIsSidebarOpen(false)}><X aria-hidden="true" /></button>
         </div>
 

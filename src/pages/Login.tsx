@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Sun,
 } from "lucide-react"
-import { BrandLogo } from "@/src/components/BrandLogo"
+import { FinanceMark } from "@/src/components/FinanceMark"
 import { supabase } from "@/src/lib/supabase"
 import { APP_PATHS, getAuthRedirectUrls } from "@/src/lib/navigation"
 import { Flux } from "../components/Flux"
@@ -91,8 +91,7 @@ export function Login() {
 
   return (
     <main className={`mf-login-v2 ${dark ? "is-dark" : ""}`}>
-      <div className="mf-login-v2__ambient mf-login-v2__ambient--one" />
-      <div className="mf-login-v2__ambient mf-login-v2__ambient--two" />
+      <Flux />
 
       <button className="mf-login-v2__theme" onClick={toggleTheme} aria-label={dark ? "Usar tema claro" : "Usar tema escuro"}>
         {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
@@ -100,26 +99,22 @@ export function Login() {
 
       <section className="mf-login-v2__story" aria-label="Apresentação do Matrix Finance">
         <Link to={APP_PATHS.login} className="mf-login-v2__brand" aria-label="Matrix Finance">
-          <BrandLogo className="mf-login-v2__brand-image" />
+          <FinanceMark />
         </Link>
 
         <div className="mf-login-v2__story-copy">
-          <span className="mf-login-v2__eyebrow">Matrix Finance</span>
+          <span className="mf-login-v2__eyebrow">Finanças pessoais</span>
           <h1>Seu dinheiro,<br /><em>em foco.</em></h1>
-          <p>Veja o que entrou, o que saiu e quanto sobrou. Compare os meses e descubra onde você mais gasta.</p>
+          <p>Acompanhe o que entra, o que sai e quanto sobra. Compare seus gastos mês a mês.</p>
         </div>
-        <Flux />
       </section>
 
       <section className="mf-login-v2__access">
-        <div className="mf-login-v2__mobile-brand">
-          <BrandLogo className="mf-login-v2__brand-image" />
-          <Flux />
-        </div>
+        <div className="mf-login-v2__mobile-brand"><FinanceMark /></div>
 
         <div className="mf-login-v2__form-wrap">
           <div className="mf-login-v2__form-heading">
-            <span className="mf-login-v2__form-icon"><LockKeyhole aria-hidden="true" /></span>
+            <span className="mf-login-v2__form-icon"><ShieldCheck aria-hidden="true" /></span>
             <h2>{heading}</h2>
             <p>{description}</p>
           </div>
@@ -155,8 +150,6 @@ export function Login() {
           <div className="mf-login-v2__switch">
             {mode === "login" ? <p>Ainda não tem uma conta? <button onClick={() => changeMode("signup")}>Criar conta grátis</button></p> : <button onClick={() => changeMode("login")}>Voltar para o login</button>}
           </div>
-
-          <p className="mf-login-v2__privacy"><ShieldCheck aria-hidden="true" /> Autenticação via Supabase</p>
         </div>
       </section>
     </main>

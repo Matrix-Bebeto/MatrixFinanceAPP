@@ -133,7 +133,7 @@ export function Transactions() {
       <div className="relative">
         <label htmlFor="transaction-search" className="sr-only">Pesquisar transações carregadas</label>
         <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input id="transaction-search" type="search" placeholder="Buscar nos lançamentos carregados" className="rounded-xl pl-9" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+        <Input id="transaction-search" type="search" placeholder="Buscar lançamentos" className="rounded-xl pl-9" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
       </div>
       <div className="mf-segments" role="group" aria-label="Tipo de lançamento">
         {[["todos", "Todos"], ["receita", "Receitas"], ["despesa", "Despesas"]].map(([key, label]) => (

@@ -1,0 +1,1 @@
+.mf-flux{position:absolute;pointer-events:none;transform-origin:68% 50%}@media(prefers-reduced-motion:no-preference){.mf-flux{animation:mf-reveal 1.4s cubic-bezier(.16,.74,.32,1) both}@keyframes mf-reveal{0%{opacity:0;transform:translateY(1.8%) scale(1.04)}to{transform:none}}}
